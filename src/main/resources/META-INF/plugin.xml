@@ -1,0 +1,47 @@
+<idea-plugin>
+    <id>com.marketwatcher.stock-watcher</id>
+    <name>Market Watcher</name>
+    <vendor email="dev@example.com" url="">MarketWatcher</vendor>
+    <version>1.0.0</version>
+
+    <description><![CDATA[
+        Quietly monitor your stocks, funds, and indices right inside the IDE status bar.
+        Supports A-shares (sh/sz), HK stocks, US stocks, and mutual funds.
+        Click the status bar to view details. Click ↻ to manually refresh.
+    ]]></description>
+
+    <!-- 兼容 IntelliJ Platform 2025.1 及以上 -->
+    <idea-version since-build="261"/>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+
+        <!-- 应用级服务：行情调度 -->
+        <applicationService
+            serviceImplementation="com.marketwatcher.service.QuoteService"/>
+
+        <!-- 应用级服务：配置持久化 -->
+        <applicationService
+            serviceImplementation="com.marketwatcher.settings.MarketWatcherSettings"/>
+
+        <!-- 状态栏 Widget 自动注册 -->
+        <statusBarWidgetFactory
+            id="MarketWatcherStatusBar"
+            implementation="com.marketwatcher.ui.MarketStatusBarWidgetFactory"
+            order="last"/>
+
+        <!-- Settings 页 -->
+        <applicationConfigurable
+            parentId="tools"
+            id="com.marketwatcher.settings"
+            displayName="Market Watcher"
+            instance="com.marketwatcher.settings.MarketWatcherConfigurable"/>
+
+        <!-- 通知组（导入导出提示） -->
+        <notificationGroup id="Market Watcher"
+            displayType="BALLOON"/>
+
+    </extensions>
+
+</idea-plugin>

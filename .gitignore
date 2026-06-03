@@ -1,0 +1,12 @@
+.gradle/
+build/
+*.iml
+*.ipr
+*.iws
+.idea/
+out/
+.workbuddy
+.idea
+.kotlin
+.intellijPlatform
+.gradle
