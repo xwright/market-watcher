@@ -6,11 +6,11 @@
 
     <description><![CDATA[
         Quietly monitor your stocks, funds, and indices right inside the IDE status bar.
-        Supports A-shares (sh/sz), HK stocks, US stocks, and mutual funds.
+        Supports A-shares (sh/sz), HK stocks, onshore ETFs, and offshore mutual funds.
         Click the status bar to view details. Click ↻ to manually refresh.
     ]]></description>
 
-    <!-- 兼容 IntelliJ Platform 2025.1 及以上 -->
+    <!-- 兼容 IntelliJ Platform 2026.1 及以上（since-build 261 = 2026.1） -->
     <idea-version since-build="261"/>
 
     <depends>com.intellij.modules.platform</depends>
@@ -43,5 +43,22 @@
             displayType="BALLOON"/>
 
     </extensions>
+
+    <!-- 应用启动后绑定「显示/隐藏」快捷键到 keymap -->
+    <applicationListeners>
+        <listener class="com.marketwatcher.action.KeymapInitListener"
+                  topic="com.intellij.ide.AppLifecycleListener"/>
+    </applicationListeners>
+
+    <!-- 一键显示/隐藏状态栏 Widget（防偷看） -->
+    <actions>
+        <action id="marketwatcher.ToggleVisibility"
+                class="com.marketwatcher.action.ToggleMarketWatcherAction"
+                text="Toggle Market Watcher Visibility"
+                description="Show or hide the Market Watcher status bar widget"
+                popup="false">
+            <add-to-group group-id="ViewMenu" anchor="last"/>
+        </action>
+    </actions>
 
 </idea-plugin>

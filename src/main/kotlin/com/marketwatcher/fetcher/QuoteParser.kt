@@ -4,7 +4,7 @@ import com.marketwatcher.service.QuoteData
 
 /**
  * 行情抓取策略接口
- * 每个实现类负责一类数据源（新浪/东财/Yahoo）
+ * 每个实现类负责一类数据源（新浪/东财）
  */
 interface QuoteParser {
     /** 是否支持该 symbol */
