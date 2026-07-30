@@ -9,7 +9,8 @@ import com.marketwatcher.service.QuoteData
  *   var hq_str_sh600519="贵州茅台,1488.00,1490.00,1500.00,1510.00,1480.00,...";
  *   字段顺序（A股）：
  *     0=名称, 1=今开, 2=昨收, 3=现价, 4=最高, 5=最低, 31=涨跌额, ...
- *   港股格式略有不同，但现价固定在 index 6
+ *   港股格式：0=英文名, 1=中文名, 2=今开, 3=昨收, 4=最高, 5=最低, 6=现价, 7=涨跌额, 8=涨跌幅%
+ *   （曾误用 f[5] 当现价、f[2] 当昨收，导致港股行情错得离谱，已修正为 f[6]/f[3]）
  */
 class SinaParser : QuoteParser {
 
@@ -88,10 +89,10 @@ class SinaParser : QuoteParser {
     }
 
     private fun parseHk(symbol: String, f: List<String>): QuoteData {
-        if (f.size < 8) return failed(symbol, "港股字段不足")
-        val name = f[0].ifBlank { symbol }
-        val price = f[5].toDoubleOrNull() ?: return failed(symbol, "港股现价解析失败")
-        val prevClose = f[2].toDoubleOrNull() ?: return failed(symbol, "港股昨收解析失败")
+        if (f.size < 9) return failed(symbol, "港股字段不足")
+        val name = f[1].ifBlank { f[0].ifBlank { symbol } }   // 新浪港股 [0]=英文名 [1]=中文名
+        val price = f[6].toDoubleOrNull() ?: return failed(symbol, "港股现价解析失败")
+        val prevClose = f[3].toDoubleOrNull() ?: return failed(symbol, "港股昨收解析失败")
         val change = price - prevClose
         val changePct = if (prevClose != 0.0) change / prevClose * 100 else 0.0
         return QuoteData(symbol, name, price, change, changePct)

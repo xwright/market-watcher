@@ -260,10 +260,11 @@ class QuotePopupPanel(private val quotes: List<QuoteData>) : JPanel(BorderLayout
 
     /**
      * 根据 symbol 拼接东方财富详情页 URL：
-     * - A股（sh/sz 开头）→ quote.eastmoney.com
-     * - 基金（6位数字）→ fund.eastmoney.com
-     * - 港股（hk 开头）→ quote.eastmoney.com
-     * - 美股（纯字母）→ quote.eastmoney.com/us
+     * - A股（sh/sz 开头）→ quote.eastmoney.com/{symbol}.html
+     * - 基金（6位数字）→ fund.eastmoney.com/{symbol}.html
+     * - 港股（hk 开头）→ quote.eastmoney.com/hk/{5位代码}.html（真实路径带 /hk/ 段，且不含 hk 前缀；
+     *   直接套 A股样式 quote.eastmoney.com/hk00700.html 会 404）
+     * - 美股（纯字母）→ quote.eastmoney.com/us{代码}.html（美股分类已下架，仅作兼容保留）
      * - 其他 → null（不跳转）
      */
     private fun buildDetailUrl(symbol: String): String? {
@@ -273,7 +274,7 @@ class QuotePopupPanel(private val quotes: List<QuoteData>) : JPanel(BorderLayout
             symbol.startsWith("sz", ignoreCase = true) ->
                 "https://quote.eastmoney.com/${symbol}.html"
             symbol.startsWith("hk", ignoreCase = true) ->
-                "https://quote.eastmoney.com/${symbol}.html"
+                "https://quote.eastmoney.com/hk/${symbol.drop(2)}.html"
             symbol.matches(Regex("^\\d{6}$")) ->
                 "https://fund.eastmoney.com/${symbol}.html"
             symbol.matches(Regex("^[A-Za-z][A-Za-z0-9.\\-]{0,9}$")) ->
