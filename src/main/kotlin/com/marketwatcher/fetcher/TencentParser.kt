@@ -52,8 +52,12 @@ class TencentParser : QuoteParser {
             val f = content.split("~")
             if (f.size < 5) return failed(symbol, "字段不足")
             val name = f[1].ifBlank { symbol }
-            val price = f[3].toDoubleOrNull() ?: return failed(symbol, "现价解析失败")
+            val rawPrice = f[3].toDoubleOrNull() ?: return failed(symbol, "现价解析失败")
             val prevClose = f[4].toDoubleOrNull() ?: return failed(symbol, "昨收解析失败")
+            // 与新浪源一致：个别情况下腾讯可能把现价返回 0（停牌 / 接口异常 / 部分非交易时段），
+            // 直接据此算涨跌幅会得到 -100% 的明显错误。回退用昨收作基准、涨跌幅归零（港股现已
+            // 改腾讯主源，必须与新浪防御对齐，否则重现 -100% 类 bug）。
+            val price = if (rawPrice == 0.0 && prevClose != 0.0) prevClose else rawPrice
             val change = price - prevClose
             val changePct = if (prevClose != 0.0) change / prevClose * 100 else 0.0
             QuoteData(symbol, name, price, change, changePct)

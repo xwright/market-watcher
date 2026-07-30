@@ -11,6 +11,11 @@ import com.marketwatcher.service.QuoteData
  *     0=名称, 1=今开, 2=昨收, 3=现价, 4=最高, 5=最低, 31=涨跌额, ...
  *   港股格式：0=英文名, 1=中文名, 2=今开, 3=昨收, 4=最高, 5=最低, 6=现价, 7=涨跌额, 8=涨跌幅%
  *   （曾误用 f[5] 当现价、f[2] 当昨收，导致港股行情错得离谱，已修正为 f[6]/f[3]）
+ *
+ *   ⚠️ 非交易时段陷阱（A股/港股通用）：新浪在未开盘、集合竞价前、停牌期间会把
+ *   「现价」字段返回 0.000（A股= f[3]，港股= f[6]）。若直接据此计算涨跌幅会得到
+ *   -100% 的明显错误。故解析时对「现价==0」回退用昨收作基准、涨跌幅归零，与行情
+ *   软件「未开盘显示昨收」的惯例一致（腾讯兜底源未开盘也返回真实最新价，不受此影响）。
  */
 class SinaParser : QuoteParser {
 
@@ -82,7 +87,10 @@ class SinaParser : QuoteParser {
         if (f.size < 32) return failed(symbol, "字段不足")
         val name = f[0].ifBlank { symbol }
         val prevClose = f[2].toDoubleOrNull() ?: return failed(symbol, "昨收解析失败")
-        val price = f[3].toDoubleOrNull() ?: return failed(symbol, "现价解析失败")
+        val rawPrice = f[3].toDoubleOrNull() ?: return failed(symbol, "现价解析失败")
+        // 新浪在未开盘/集合竞价前/停牌期间会把 f[3]（现价）返回 0.000，据此算涨跌幅会得到
+        // -100% 的明显错误。回退用昨收作为现价基准、涨跌幅归零（未开盘显示昨收的惯例）。
+        val price = if (rawPrice == 0.0) prevClose else rawPrice
         val change = price - prevClose
         val changePct = if (prevClose != 0.0) change / prevClose * 100 else 0.0
         return QuoteData(symbol, name, price, change, changePct)
@@ -91,8 +99,10 @@ class SinaParser : QuoteParser {
     private fun parseHk(symbol: String, f: List<String>): QuoteData {
         if (f.size < 9) return failed(symbol, "港股字段不足")
         val name = f[1].ifBlank { f[0].ifBlank { symbol } }   // 新浪港股 [0]=英文名 [1]=中文名
-        val price = f[6].toDoubleOrNull() ?: return failed(symbol, "港股现价解析失败")
         val prevClose = f[3].toDoubleOrNull() ?: return failed(symbol, "港股昨收解析失败")
+        val rawPrice = f[6].toDoubleOrNull() ?: return failed(symbol, "港股现价解析失败")
+        // 同 A股：未开盘时 f[6]（现价）可能为 0 或恰好等于昨收，回退昨收避免异常涨跌幅
+        val price = if (rawPrice == 0.0) prevClose else rawPrice
         val change = price - prevClose
         val changePct = if (prevClose != 0.0) change / prevClose * 100 else 0.0
         return QuoteData(symbol, name, price, change, changePct)

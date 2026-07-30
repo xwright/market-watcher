@@ -100,8 +100,16 @@ class QuoteService : Disposable {
     private var sinaCooldownUntil = 0L
     private val SINA_FAIL_THRESHOLD = 3
     private val SINA_COOLDOWN_MS = 5L * 60 * 1000
+    // 新浪主源分类（腾讯兜底）：A股 / 场内ETF——新浪实时且稳定，作主源
     private val SINA_CATEGORIES = setOf(
-        AssetCategory.A_SHARE, AssetCategory.HK_STOCK, AssetCategory.FUND_ONSHORE
+        AssetCategory.A_SHARE, AssetCategory.FUND_ONSHORE
+    )
+    // 腾讯主源分类（新浪兜底）：港股——实测新浪 hq.sinajs.cn 港股接口在盘中仍停留在
+    // 盘前快照（现价=昨收、涨跌幅=0、时间戳卡 09:19），HTTP 仍 200 导致插件不触发降级，
+    // 港股永远显示灰色 0%；而腾讯 qt.gtimg.cn 港股实时准确（实测阿里+0.35%、美团+2.06%），
+    // 故港股优先腾讯。
+    private val TENCENT_PRIMARY_CATEGORIES = setOf(
+        AssetCategory.HK_STOCK
     )
 
     // 刷新回调（UI 注册，数据更新后在 EDT 调用）
@@ -207,7 +215,7 @@ class QuoteService : Disposable {
         val now = System.currentTimeMillis()
         var sinaHadSuccess = false
 
-        // 1) A股 / 港股 / 场内ETF：新浪批量为主，失败项整批降级腾讯批量
+        // 1) 新浪主源组（A股 / 场内ETF）：新浪批量为主，失败项整批降级腾讯批量
         val sinaItems = items.filter { it.category in SINA_CATEGORIES }
         if (sinaItems.isNotEmpty()) {
             val sinaMap = if (sinaAvailable()) fetchSinaBatch(sinaItems.map { it.symbol }) else emptyMap()
@@ -222,6 +230,28 @@ class QuoteService : Disposable {
                 val tMap = fetchTencentBatch(tencentFallbacks.map { it.symbol })
                 for (item in tencentFallbacks) {
                     val q = tMap[item.symbol] ?: failedQuote(item.symbol)
+                    results.add(q.copy(category = item.category, updatedAt = now))
+                }
+            }
+        }
+
+        // 1.5) 腾讯主源组（港股）：腾讯批量为主，失败项降级新浪批量。
+        //      新浪港股接口盘中不推送实时数据（恒为盘前快照），故港股优先腾讯，
+        //      避免恒显示灰色 0%。腾讯失败时回退新浪（仍尊重新浪熔断冷却）。
+        val tencentItems = items.filter { it.category in TENCENT_PRIMARY_CATEGORIES }
+        if (tencentItems.isNotEmpty()) {
+            val tMap = fetchTencentBatch(tencentItems.map { it.symbol })
+            val sinaFallbacks = mutableListOf<WatchItem>()
+            for (item in tencentItems) {
+                val q = tMap[item.symbol]
+                if (q != null && !q.failed) results.add(q.copy(category = item.category, updatedAt = now))
+                else sinaFallbacks.add(item)
+            }
+            if (sinaFallbacks.isNotEmpty()) {
+                val sinaMap = if (sinaAvailable()) fetchSinaBatch(sinaFallbacks.map { it.symbol }) else emptyMap()
+                sinaHadSuccess = sinaHadSuccess || sinaMap.values.any { !it.failed }
+                for (item in sinaFallbacks) {
+                    val q = sinaMap[item.symbol] ?: failedQuote(item.symbol)
                     results.add(q.copy(category = item.category, updatedAt = now))
                 }
             }
@@ -263,9 +293,14 @@ class QuoteService : Disposable {
     /** 按类别调度 Parser：主源优先，失败自动降级到兜底源 */
     private fun fetchOne(item: WatchItem): QuoteData {
         val q = when (item.category) {
-            AssetCategory.A_SHARE, AssetCategory.HK_STOCK, AssetCategory.FUND_ONSHORE -> {
+            AssetCategory.A_SHARE, AssetCategory.FUND_ONSHORE -> {
                 val primary = fetchVia(sinaParser, item.symbol)
                 if (!primary.failed) primary else fetchVia(tencentParser, item.symbol)
+            }
+            // 港股优先腾讯（新浪港股盘中不推送实时数据），腾讯失败再回退新浪
+            AssetCategory.HK_STOCK -> {
+                val primary = fetchVia(tencentParser, item.symbol)
+                if (!primary.failed) primary else fetchVia(sinaParser, item.symbol)
             }
             AssetCategory.US_STOCK -> failedQuote(item.symbol) // 美股支持已下架
             AssetCategory.FUND_OFFSHORE -> {
